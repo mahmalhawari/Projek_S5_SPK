@@ -18,8 +18,11 @@ const SELECT = `SELECT id, is_demo AS isDemo, data_status AS dataStatus, researc
 export async function listLaptops(filters) {
   const { clause, values } = buildCatalogWhere(filters);
   const [[count]] = await pool.execute(`SELECT COUNT(*) AS total FROM laptops${clause}`, values);
-  const offset = (filters.page - 1) * filters.pageSize;
-  const [rows] = await pool.execute(`${SELECT}${clause} ORDER BY source_order, id LIMIT ? OFFSET ?`, [...values, String(filters.pageSize), String(offset)]);
+   const offset = (filters.page - 1) * filters.pageSize;
+  const limitInt = Math.max(1, Math.min(1000, Number(filters.pageSize) || 100));
+  const offsetInt = Math.max(0, Number(offset) || 0);
+  const [rows] = await pool.execute(`${SELECT}${clause} ORDER BY source_order, id LIMIT ${limitInt} OFFSET ${offsetInt}`, values);
+
   return { rows, total: Number(count.total) };
 }
 
