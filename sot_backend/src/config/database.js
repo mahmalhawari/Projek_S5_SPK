@@ -3,6 +3,7 @@ import { config } from './env.js';
 
 export const pool = mysql.createPool({
   ...config.db,
+  ssl: config.db.host.includes('tidbcloud.com') ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined,
   waitForConnections: true,
   queueLimit: 0,
   decimalNumbers: true,
