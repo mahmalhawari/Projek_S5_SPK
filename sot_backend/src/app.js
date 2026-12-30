@@ -29,3 +29,4 @@ app.use('/api/v1/media/laptops', express.static(config.imageStorageDir, { fallth
 app.use('/api/v1', publicRoutes, adminRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
+export default app;
