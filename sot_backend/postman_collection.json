@@ -1,0 +1,596 @@
+{
+  "info": {
+    "_postman_id": "sot-backend-laptoprank-iuqi",
+    "name": "LaptopRank IUQI — SOT Backend",
+    "description": "Koleksi endpoint REST API untuk backend LaptopRank IUQI. Base URL dikonfigurasi melalui collection variable `{{base_url}}`. Token admin disimpan otomatis ke `{{token}}` setelah Login berhasil.\n\nBase path: `/api/v1`\nAuth: Bearer Token (header `Authorization: Bearer {{token}}`)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string",
+      "description": "Base URL termasuk prefix /api/v1. Ganti ke URL deployment untuk produksi."
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string",
+      "description": "JWT access token. Diisi otomatis oleh script Tests pada request Login."
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "description": "Pemeriksaan status proses dan koneksi database.",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Kembalikan status 200 jika server dan database siap. Kembalikan 503 jika database tidak dapat dijangkau."
+          },
+          "response": [
+            {
+              "name": "200 — Siap",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"status\": \"ok\",\n    \"database\": \"ok\"\n  }\n}"
+            },
+            {
+              "name": "503 — Database tidak tersedia",
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"status\": \"unavailable\",\n    \"database\": \"unavailable\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "description": "Autentikasi admin. Login mengembalikan JWT access token yang disimpan otomatis ke {{token}}.",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response berisi accessToken', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.data).to.have.property('accessToken');",
+                  "    pm.expect(json.data.tokenType).to.eql('Bearer');",
+                  "});",
+                  "",
+                  "// Simpan token ke collection variable agar dipakai semua request admin",
+                  "var json = pm.response.json();",
+                  "if (json && json.data && json.data.accessToken) {",
+                  "    pm.collectionVariables.set('token', json.data.accessToken);",
+                  "    console.log('Token berhasil disimpan ke {{token}}');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.test\",\n  \"password\": \"your-admin-password\"\n}",
+              "options": {
+                "raw": { "language": "json" }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Login sebagai admin. Setelah sukses, script Tests menyimpan `accessToken` ke collection variable `{{token}}` secara otomatis.\n\nRate limit: 10 percobaan per 15 menit per IP.\n\nCredential contoh di spec bukan akun nyata — gunakan email dan password admin yang di-provision melalui CLI (`npm run create-admin`)."
+          },
+          "response": [
+            {
+              "name": "200 — Login berhasil",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n    \"tokenType\": \"Bearer\",\n    \"expiresIn\": 3600,\n    \"admin\": {\n      \"id\": \"a1b2c3d4-e5f6-7890-abcd-ef1234567890\",\n      \"email\": \"admin@example.test\",\n      \"name\": \"Admin\",\n      \"role\": \"admin\"\n    }\n  }\n}"
+            },
+            {
+              "name": "401 — Kredensial tidak valid",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_CREDENTIALS\",\n    \"message\": \"Email atau password tidak valid.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            },
+            {
+              "name": "429 — Rate limit terlampaui",
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"RATE_LIMITED\",\n    \"message\": \"Terlalu banyak percobaan login.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Laptops (Public)",
+      "description": "Endpoint publik untuk mengakses katalog laptop. Tidak memerlukan autentikasi.",
+      "item": [
+        {
+          "name": "List Laptops",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/laptops?page=1&pageSize=20",
+              "host": ["{{base_url}}"],
+              "path": ["laptops"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Cari berdasarkan nama/model/SKU/brand (maks. 100 karakter)",
+                  "disabled": true
+                },
+                {
+                  "key": "brand",
+                  "value": "Asus",
+                  "description": "Filter brand exact match (mis. Asus, Lenovo, Acer, HP, Axioo, Advan)",
+                  "disabled": true
+                },
+                {
+                  "key": "minPrice",
+                  "value": "4000000",
+                  "description": "Harga minimum inklusif (Rupiah)",
+                  "disabled": true
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "6000000",
+                  "description": "Harga maksimum inklusif (Rupiah)",
+                  "disabled": true
+                },
+                {
+                  "key": "ram",
+                  "value": "8",
+                  "description": "Filter RAM dalam GB",
+                  "disabled": true
+                },
+                {
+                  "key": "ssd",
+                  "value": "512",
+                  "description": "Filter SSD dalam GB",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Nomor halaman (default: 1)"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20",
+                  "description": "Jumlah item per halaman (default: 20, maks: 100)"
+                }
+              ]
+            },
+            "description": "Ambil daftar laptop dari katalog dengan pagination dan filter opsional. Semua laptop (termasuk demo) dikembalikan. Sorting default: sourceOrder lalu ID."
+          },
+          "response": [
+            {
+              "name": "200 — Daftar laptop",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": [\n    {\n      \"id\": \"r-01\",\n      \"brand\": \"Asus\",\n      \"model\": \"VivoBook Go 14 E1404FA-NK521WS\",\n      \"price\": 5299000,\n      \"processorScore\": 4,\n      \"ram\": 8,\n      \"ssd\": 512,\n      \"batteryMah\": 5000,\n      \"weight\": 1.38,\n      \"displayScore\": 2.67,\n      \"isDemo\": false,\n      \"researchEligible\": true\n    },\n    {\n      \"id\": \"r-02\",\n      \"brand\": \"Lenovo\",\n      \"model\": \"IdeaPad Slim 3 15AMN8 82XQ003QID\",\n      \"price\": 5499000,\n      \"processorScore\": 4,\n      \"ram\": 8,\n      \"ssd\": 512,\n      \"batteryMah\": 4614,\n      \"weight\": 1.62,\n      \"displayScore\": 2.67,\n      \"isDemo\": false,\n      \"researchEligible\": true\n    }\n  ],\n  \"meta\": {\n    \"page\": 1,\n    \"pageSize\": 20,\n    \"totalItems\": 7,\n    \"totalPages\": 1\n  }\n}"
+            },
+            {
+              "name": "400 — Query parameter tidak valid",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"BAD_REQUEST\",\n    \"message\": \"Parameter minPrice tidak valid.\",\n    \"details\": [\n      { \"field\": \"minPrice\", \"message\": \"Harus berupa bilangan bulat.\" }\n    ],\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Laptop by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/laptops/r-01",
+              "host": ["{{base_url}}"],
+              "path": ["laptops", "r-01"]
+            },
+            "description": "Ambil detail lengkap satu laptop berdasarkan ID. ID yang valid dari seed: `r-01`, `r-02`, `r-03`, `r-04`, `r-05`, `r-06`, `demo-01`."
+          },
+          "response": [
+            {
+              "name": "200 — Detail laptop r-01 (Asus VivoBook Go 14)",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"id\": \"r-01\",\n    \"isDemo\": false,\n    \"dataStatus\": \"complete\",\n    \"researchEligible\": true,\n    \"sourceOrder\": 1,\n    \"brand\": \"Asus\",\n    \"model\": \"VivoBook Go 14 E1404FA-NK521WS\",\n    \"sku\": \"E1404FA-NK521WS\",\n    \"price\": 5299000,\n    \"priceSourceUrl\": \"https://www.tokopedia.com\",\n    \"priceVerifiedAt\": \"2025-01-15\",\n    \"processorName\": \"AMD Ryzen 5 7520U\",\n    \"processorBenchmark\": 10226,\n    \"processorScore\": 4,\n    \"ram\": 8,\n    \"ssd\": 512,\n    \"batteryMah\": 5000,\n    \"batteryVoltage\": 7.74,\n    \"batteryWh\": 39,\n    \"weight\": 1.38,\n    \"resolutionScore\": 3,\n    \"panelScore\": 3,\n    \"brightnessScore\": 2,\n    \"displayScore\": 2.67,\n    \"screenResolution\": \"1920x1080\",\n    \"panelType\": \"IPS\",\n    \"screenBrightness\": 250,\n    \"colorCoverage\": \"45% NTSC\",\n    \"description\": \"Laptop entry-level dengan prosesor Ryzen 5 7520U, cocok untuk tugas kuliah harian mahasiswa BKI.\",\n    \"ports\": \"USB-A 3.2, USB-C 3.2, HDMI 1.4, microSD\",\n    \"screen\": \"14\\\" FHD IPS Anti-Glare\",\n    \"verifiedAt\": \"2025-01-15\"\n  }\n}"
+            },
+            {
+              "name": "404 — Laptop tidak ditemukan",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource tidak ditemukan.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Laptop by ID — Demo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/laptops/demo-01",
+              "host": ["{{base_url}}"],
+              "path": ["laptops", "demo-01"]
+            },
+            "description": "Ambil detail laptop demo. Demo laptop dikembalikan dari katalog tetapi tidak termasuk dalam kalkulasi ranking."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Criteria & Weights (Public)",
+      "description": "Endpoint publik untuk membaca definisi kriteria SAW dan bobot aktif.",
+      "item": [
+        {
+          "name": "Get Criteria",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/criteria",
+              "host": ["{{base_url}}"],
+              "path": ["criteria"]
+            },
+            "description": "Kembalikan tujuh definisi kriteria SAW (C1–C7) beserta tipe, satuan, deskripsi, dan bobot default. Urutan mengikuti source_order."
+          },
+          "response": [
+            {
+              "name": "200 — Daftar kriteria C1–C7",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": [\n    {\n      \"id\": \"price\",\n      \"code\": \"C1\",\n      \"name\": \"Harga Laptop\",\n      \"direction\": \"cost\",\n      \"unit\": \"IDR (Rupiah)\",\n      \"description\": \"Harga pembelian laptop baru dalam Rupiah. Semakin terjangkau, semakin tinggi preferensinya.\",\n      \"defaultWeightPercent\": 25\n    },\n    {\n      \"id\": \"processorScore\",\n      \"code\": \"C2\",\n      \"name\": \"Performa Prosesor\",\n      \"direction\": \"benefit\",\n      \"unit\": \"Skala 1-5 (PassMark CPU Mark)\",\n      \"description\": \"Skor benchmark prosesor berdasarkan rubrik operasional penelitian.\",\n      \"defaultWeightPercent\": 15\n    },\n    {\n      \"id\": \"ram\",\n      \"code\": \"C3\",\n      \"name\": \"Kapasitas RAM\",\n      \"direction\": \"benefit\",\n      \"unit\": \"GB\",\n      \"description\": \"Kapasitas RAM bawaan pabrik dalam GB.\",\n      \"defaultWeightPercent\": 15\n    },\n    {\n      \"id\": \"ssd\",\n      \"code\": \"C4\",\n      \"name\": \"Kapasitas SSD\",\n      \"direction\": \"benefit\",\n      \"unit\": \"GB\",\n      \"description\": \"Kapasitas SSD bawaan pabrik dalam GB.\",\n      \"defaultWeightPercent\": 10\n    },\n    {\n      \"id\": \"batteryMah\",\n      \"code\": \"C5\",\n      \"name\": \"Kapasitas Baterai\",\n      \"direction\": \"benefit\",\n      \"unit\": \"mAh\",\n      \"description\": \"Kapasitas baterai dalam mAh.\",\n      \"defaultWeightPercent\": 15\n    },\n    {\n      \"id\": \"weight\",\n      \"code\": \"C6\",\n      \"name\": \"Berat Laptop\",\n      \"direction\": \"cost\",\n      \"unit\": \"kg\",\n      \"description\": \"Berat unit laptop saja dalam kg. Semakin ringan, semakin tinggi preferensinya.\",\n      \"defaultWeightPercent\": 5\n    },\n    {\n      \"id\": \"displayScore\",\n      \"code\": \"C7\",\n      \"name\": \"Kualitas Layar\",\n      \"direction\": \"benefit\",\n      \"unit\": \"Skala 1-5 (komposit)\",\n      \"description\": \"Nilai komposit dari skor resolusi, panel, dan kecerahan.\",\n      \"defaultWeightPercent\": 15\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Active Weights",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/weights",
+              "host": ["{{base_url}}"],
+              "path": ["weights"]
+            },
+            "description": "Kembalikan bobot aktif tujuh kriteria dalam persen beserta total. Total bobot yang valid adalah 100."
+          },
+          "response": [
+            {
+              "name": "200 — Bobot aktif",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"weights\": {\n      \"price\": 25,\n      \"processorScore\": 15,\n      \"ram\": 15,\n      \"ssd\": 10,\n      \"batteryMah\": 15,\n      \"weight\": 5,\n      \"displayScore\": 15\n    },\n    \"totalWeight\": 100\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ranking (Public)",
+      "description": "Endpoint publik untuk menghitung dan melihat hasil ranking SAW. Menggunakan bobot aktif dan hanya melibatkan alternatif research_eligible=true non-demo.",
+      "item": [
+        {
+          "name": "Get Rankings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rankings",
+              "host": ["{{base_url}}"],
+              "path": ["rankings"]
+            },
+            "description": "Kalkulasi ranking SAW secara real-time menggunakan bobot aktif. Hanya laptop dengan `researchEligible=true` dan `isDemo=false` yang diikutsertakan (6 laptop dari seed). Skor diurutkan dari tertinggi ke terendah."
+          },
+          "response": [
+            {
+              "name": "200 — Hasil ranking SAW",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"weightsUsed\": {\n      \"price\": 25,\n      \"processorScore\": 15,\n      \"ram\": 15,\n      \"ssd\": 10,\n      \"batteryMah\": 15,\n      \"weight\": 5,\n      \"displayScore\": 15\n    },\n    \"alternativeCount\": 6,\n    \"rankings\": [\n      {\n        \"rank\": 1,\n        \"id\": \"r-06\",\n        \"name\": \"Advan Workplus 14\\\" i3-1215U\",\n        \"score\": 0.9312,\n        \"displayScore\": 0.93,\n        \"rawValues\": {\n          \"price\": 4299000,\n          \"processorScore\": 3,\n          \"ram\": 8,\n          \"ssd\": 256,\n          \"batteryMah\": 5000,\n          \"weight\": 1.45,\n          \"displayScore\": 2.67\n        },\n        \"normalizedValues\": {\n          \"price\": 1,\n          \"processorScore\": 0.75,\n          \"ram\": 1,\n          \"ssd\": 0.5,\n          \"batteryMah\": 1,\n          \"weight\": 1,\n          \"displayScore\": 1\n        },\n        \"contributions\": {\n          \"price\": 0.25,\n          \"processorScore\": 0.1125,\n          \"ram\": 0.15,\n          \"ssd\": 0.05,\n          \"batteryMah\": 0.15,\n          \"weight\": 0.05,\n          \"displayScore\": 0.15\n        }\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "503 — Konfigurasi bobot tidak valid",
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"SERVICE_UNAVAILABLE\",\n    \"message\": \"Konfigurasi bobot aktif belum valid.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin — Laptops",
+      "description": "Endpoint manajemen laptop. Semua request memerlukan header `Authorization: Bearer {{token}}`.",
+      "item": [
+        {
+          "name": "Create Laptop",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isDemo\": false,\n  \"dataStatus\": \"complete\",\n  \"researchEligible\": true,\n  \"sourceOrder\": 10,\n  \"brand\": \"Samsung\",\n  \"model\": \"Galaxy Book4 NP750XGK-KS2ID\",\n  \"sku\": \"NP750XGK-KS2ID\",\n  \"price\": 7999000,\n  \"priceSourceUrl\": \"https://www.tokopedia.com\",\n  \"priceVerifiedAt\": \"2025-06-01\",\n  \"processorName\": \"Intel Core i5-1335U\",\n  \"processorBenchmark\": 14200,\n  \"processorScore\": 4,\n  \"benchmarkSource\": \"https://www.cpubenchmark.net\",\n  \"benchmarkVerifiedAt\": \"2025-06-01\",\n  \"ram\": 8,\n  \"ssd\": 256,\n  \"batteryMah\": 5000,\n  \"batteryVoltage\": 7.72,\n  \"batteryWh\": 39,\n  \"weight\": 1.55,\n  \"resolutionScore\": 3,\n  \"panelScore\": 3,\n  \"brightnessScore\": 2,\n  \"displayScore\": 2.67,\n  \"screenResolution\": \"1920x1080\",\n  \"panelType\": \"IPS\",\n  \"screenBrightness\": 250,\n  \"colorCoverage\": \"45% NTSC\",\n  \"sourceUrl\": \"https://www.samsung.com/id\",\n  \"description\": \"Galaxy Book4 dengan Core i5-1335U, pilihan premium untuk mahasiswa BKI.\",\n  \"ports\": \"USB-A 3.2 x2, USB-C 3.2, HDMI 1.4, microSD\",\n  \"screen\": \"15.6\\\" FHD IPS\",\n  \"verifiedAt\": \"2025-06-01\"\n}",
+              "options": {
+                "raw": { "language": "json" }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/laptops",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "laptops"]
+            },
+            "description": "Buat entri laptop baru. ID dibuat otomatis oleh server jika tidak disertakan. Field `brand`, `model`, `sku`, `processorName`, `description` wajib diisi. Semua nilai kriteria wajib finite dan positif untuk laptop `researchEligible=true`.\n\nMemerlukan autentikasi admin."
+          },
+          "response": [
+            {
+              "name": "201 — Laptop berhasil dibuat",
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"id\": \"a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4\",\n    \"isDemo\": false,\n    \"dataStatus\": \"complete\",\n    \"researchEligible\": true,\n    \"brand\": \"Samsung\",\n    \"model\": \"Galaxy Book4 NP750XGK-KS2ID\",\n    \"sku\": \"NP750XGK-KS2ID\",\n    \"price\": 7999000\n  }\n}"
+            },
+            {
+              "name": "401 — Token tidak valid",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNAUTHENTICATED\",\n    \"message\": \"Token tidak valid atau kedaluwarsa.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            },
+            {
+              "name": "422 — Validasi gagal",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Permintaan tidak valid.\",\n    \"details\": [\n      { \"field\": \"brand\", \"message\": \"Wajib berupa teks dan tidak boleh kosong.\" }\n    ],\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Laptop",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isDemo\": false,\n  \"dataStatus\": \"complete\",\n  \"researchEligible\": true,\n  \"sourceOrder\": 1,\n  \"brand\": \"Asus\",\n  \"model\": \"VivoBook Go 14 E1404FA-NK521WS\",\n  \"sku\": \"E1404FA-NK521WS\",\n  \"price\": 5199000,\n  \"priceSourceUrl\": \"https://www.tokopedia.com\",\n  \"priceVerifiedAt\": \"2025-06-01\",\n  \"processorName\": \"AMD Ryzen 5 7520U\",\n  \"processorBenchmark\": 10226,\n  \"processorScore\": 4,\n  \"benchmarkSource\": \"https://www.cpubenchmark.net\",\n  \"benchmarkVerifiedAt\": \"2025-01-15\",\n  \"ram\": 8,\n  \"ssd\": 512,\n  \"batteryMah\": 5000,\n  \"batteryVoltage\": 7.74,\n  \"batteryWh\": 39,\n  \"weight\": 1.38,\n  \"resolutionScore\": 3,\n  \"panelScore\": 3,\n  \"brightnessScore\": 2,\n  \"displayScore\": 2.67,\n  \"screenResolution\": \"1920x1080\",\n  \"panelType\": \"IPS\",\n  \"screenBrightness\": 250,\n  \"colorCoverage\": \"45% NTSC\",\n  \"sourceUrl\": \"https://www.asus.com/id/laptops\",\n  \"description\": \"Laptop entry-level dengan prosesor Ryzen 5 7520U, cocok untuk tugas kuliah harian mahasiswa BKI.\",\n  \"ports\": \"USB-A 3.2, USB-C 3.2, HDMI 1.4, microSD\",\n  \"screen\": \"14\\\" FHD IPS Anti-Glare\",\n  \"verifiedAt\": \"2025-06-01\"\n}",
+              "options": {
+                "raw": { "language": "json" }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/laptops/r-01",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "laptops", "r-01"]
+            },
+            "description": "Perbarui seluruh data laptop berdasarkan ID. Contoh menggunakan ID `r-01` (Asus VivoBook Go 14) dari seed. Validasi keseluruhan record dijalankan sebelum menyimpan.\n\nMemerlukan autentikasi admin."
+          },
+          "response": [
+            {
+              "name": "200 — Laptop berhasil diperbarui",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"id\": \"r-01\",\n    \"brand\": \"Asus\",\n    \"model\": \"VivoBook Go 14 E1404FA-NK521WS\",\n    \"price\": 5199000\n  }\n}"
+            },
+            {
+              "name": "404 — Laptop tidak ditemukan",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource tidak ditemukan.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            },
+            {
+              "name": "409 — Konflik SKU",
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"CONFLICT\",\n    \"message\": \"SKU sudah digunakan oleh laptop lain.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete Laptop",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/laptops/r-01",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "laptops", "r-01"]
+            },
+            "description": "Hapus laptop berdasarkan ID. Contoh menggunakan ID `r-01`. Response sukses adalah `204 No Content` tanpa body.\n\n**Hati-hati:** aksi ini tidak dapat dibatalkan. Memerlukan autentikasi admin."
+          },
+          "response": [
+            {
+              "name": "204 — Laptop berhasil dihapus",
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "404 — Laptop tidak ditemukan",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource tidak ditemukan.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin — Weights",
+      "description": "Endpoint manajemen bobot kriteria SAW. Memerlukan autentikasi admin.",
+      "item": [
+        {
+          "name": "Update Weights",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weights\": {\n    \"price\": 25,\n    \"processorScore\": 15,\n    \"ram\": 15,\n    \"ssd\": 10,\n    \"batteryMah\": 15,\n    \"weight\": 5,\n    \"displayScore\": 15\n  }\n}",
+              "options": {
+                "raw": { "language": "json" }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/weights",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "weights"]
+            },
+            "description": "Ganti ketujuh bobot aktif sekaligus secara atomik. Semua tujuh key wajib hadir, nilainya finite dan non-negatif, dan total harus tepat 100. Jika validasi gagal, bobot aktif tidak berubah.\n\nMemerlukan autentikasi admin."
+          },
+          "response": [
+            {
+              "name": "200 — Bobot berhasil diperbarui",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"weights\": {\n      \"price\": 25,\n      \"processorScore\": 15,\n      \"ram\": 15,\n      \"ssd\": 10,\n      \"batteryMah\": 15,\n      \"weight\": 5,\n      \"displayScore\": 15\n    },\n    \"totalWeight\": 100\n  }\n}"
+            },
+            {
+              "name": "422 — Total bobot bukan 100",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Permintaan tidak valid.\",\n    \"details\": [\n      {\n        \"field\": \"weights\",\n        \"message\": \"Tujuh bobot wajib finite, non-negatif, dan berjumlah tepat 100.\"\n      }\n    ],\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            },
+            {
+              "name": "422 — Key kurang / tidak lengkap",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Permintaan tidak valid.\",\n    \"details\": [\n      {\n        \"field\": \"weights\",\n        \"message\": \"Tujuh bobot wajib finite, non-negatif, dan berjumlah tepat 100.\"\n      }\n    ],\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Weights — Bobot Alternatif (Harga Tinggi)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weights\": {\n    \"price\": 30,\n    \"processorScore\": 20,\n    \"ram\": 15,\n    \"ssd\": 10,\n    \"batteryMah\": 10,\n    \"weight\": 5,\n    \"displayScore\": 10\n  }\n}",
+              "options": {
+                "raw": { "language": "json" }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/weights",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "weights"]
+            },
+            "description": "Contoh konfigurasi bobot alternatif yang memprioritaskan harga (30%) dan performa prosesor (20%). Total tetap 100."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Admin — Calculations",
+      "description": "Endpoint admin untuk melihat detail kalkulasi SAW lengkap termasuk matriks keputusan dan normalisasi.",
+      "item": [
+        {
+          "name": "Get Current Calculation (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/calculations/current",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "calculations", "current"]
+            },
+            "description": "Kembalikan detail kalkulasi SAW yang sama dengan `GET /rankings` — matriks keputusan, normalisasi, kontribusi tertimbang, skor, dan rank — tetapi memerlukan autentikasi admin. Tidak menyimpan snapshot historis.\n\nMemerlukan autentikasi admin."
+          },
+          "response": [
+            {
+              "name": "200 — Detail kalkulasi SAW",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"data\": {\n    \"weightsUsed\": {\n      \"price\": 25,\n      \"processorScore\": 15,\n      \"ram\": 15,\n      \"ssd\": 10,\n      \"batteryMah\": 15,\n      \"weight\": 5,\n      \"displayScore\": 15\n    },\n    \"alternativeCount\": 6,\n    \"rankings\": [\n      {\n        \"rank\": 1,\n        \"id\": \"r-06\",\n        \"name\": \"Advan Workplus 14\\\" i3-1215U\",\n        \"score\": 0.9312,\n        \"displayScore\": 0.93,\n        \"rawValues\": {\n          \"price\": 4299000,\n          \"processorScore\": 3,\n          \"ram\": 8,\n          \"ssd\": 256,\n          \"batteryMah\": 5000,\n          \"weight\": 1.45,\n          \"displayScore\": 2.67\n        },\n        \"normalizedValues\": {\n          \"price\": 1,\n          \"processorScore\": 0.75,\n          \"ram\": 1,\n          \"ssd\": 0.5,\n          \"batteryMah\": 1,\n          \"weight\": 1,\n          \"displayScore\": 1\n        },\n        \"contributions\": {\n          \"price\": 0.25,\n          \"processorScore\": 0.1125,\n          \"ram\": 0.15,\n          \"ssd\": 0.05,\n          \"batteryMah\": 0.15,\n          \"weight\": 0.05,\n          \"displayScore\": 0.15\n        }\n      },\n      {\n        \"rank\": 2,\n        \"id\": \"r-03\",\n        \"name\": \"Acer Aspire 3 Slim A314-36P-36Z1\",\n        \"score\": 0.8956,\n        \"displayScore\": 0.9,\n        \"rawValues\": {\n          \"price\": 4999000,\n          \"processorScore\": 3,\n          \"ram\": 8,\n          \"ssd\": 512,\n          \"batteryMah\": 4471,\n          \"weight\": 1.35,\n          \"displayScore\": 2.67\n        },\n        \"normalizedValues\": {},\n        \"contributions\": {}\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "401 — Token tidak valid atau kedaluwarsa",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNAUTHENTICATED\",\n    \"message\": \"Token tidak valid atau kedaluwarsa.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            },
+            {
+              "name": "403 — Bukan admin",
+              "status": "Forbidden",
+              "code": 403,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"Akses ditolak.\",\n    \"requestId\": \"req-xxxxxxxx\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
