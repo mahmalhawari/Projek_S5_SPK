@@ -4,7 +4,10 @@ import { Icon } from '../../components/common/Icons.jsx';
 import { resolveApiAssetUrl } from '../../services/api.js';
 import {
   calculateDisplayScore,
-  calculateProcessorScore
+  calculateProcessorScore,
+  calculateResolutionScore,
+  calculatePanelScore,
+  calculateBrightnessScore
 } from '../../domain/criteria.js';
 import { validateLaptopData } from '../../domain/validation.js';
 
@@ -30,29 +33,6 @@ function Field({ label, id, type = 'text', value, onChange, error, required = fa
     </div>
   );
 }
-
-function SelectField({ label, id, value, onChange, options, error, required = false }) {
-  return (
-    <div className="form-group">
-      <label className="form-label" htmlFor={id}>
-        {label}{required && <span style={{ color: 'var(--color-danger)', marginLeft: '4px' }}>*</span>}
-      </label>
-      <select
-        id={id}
-        className={`form-select ${error ? 'form-input-error' : ''}`}
-        value={value}
-        onChange={event => onChange(event.target.value)}
-        style={error ? { borderColor: 'var(--color-danger)' } : {}}
-      >
-        <option value="">-- Pilih --</option>
-        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-      {error && <span style={{ fontSize: '0.78rem', color: 'var(--color-danger)', marginTop: '2px' }}>{error}</span>}
-    </div>
-  );
-}
-
-const SCORE_OPTIONS = [1, 2, 3, 4, 5].map(score => ({ value: String(score), label: String(score) }));
 
 const EMPTY_FORM = {
   brand: '', model: '', sku: '', isDemo: false,
@@ -81,7 +61,6 @@ export function AdminLaptopForm({ laptopId, onBack }) {
   const [saveError, setSaveError] = useState('');
   const [persistedLaptopId, setPersistedLaptopId] = useState(laptopId || null);
 
-  // Isi form jika mode edit
   useEffect(() => {
     if (isEdit) {
       const found = laptops.find(l => l.id === laptopId);
@@ -107,14 +86,20 @@ export function AdminLaptopForm({ laptopId, onBack }) {
     }
   }, [laptopId, laptops, isEdit]);
 
-  // Hitung skor otomatis
   const computedProcessorScore = form.processorBenchmark
     ? calculateProcessorScore(Number(form.processorBenchmark))
     : null;
 
-  const computedDisplayScore = form.resolutionScore && form.panelScore && form.brightnessScore
-    ? calculateDisplayScore(Number(form.resolutionScore), Number(form.panelScore), Number(form.brightnessScore))
-    : null;
+  const computedResolutionScore = calculateResolutionScore(form.screenResolution);
+  const computedPanelScore      = calculatePanelScore(form.panelType, form.colorCoverage);
+  const computedBrightnessScore = calculateBrightnessScore(form.screenBrightness);
+
+  const computedDisplayScore = calculateDisplayScore(
+    computedResolutionScore,
+    computedPanelScore,
+    computedBrightnessScore
+  );
+
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
 
   useEffect(() => {
@@ -169,9 +154,9 @@ export function AdminLaptopForm({ laptopId, onBack }) {
     if (!form.weight)     e.weight     = 'Berat laptop wajib diisi.';
     else if (Number(form.weight) <= 0) e.weight = 'Berat harus lebih dari 0.';
 
-    if (!form.resolutionScore) e.resolutionScore = 'Skor resolusi wajib diisi.';
-    if (!form.panelScore) e.panelScore = 'Skor panel wajib diisi.';
-    if (!form.brightnessScore) e.brightnessScore = 'Skor kecerahan wajib diisi.';
+    if (!computedResolutionScore) e.screenResolution = 'Isi resolusi valid (contoh: 1920x1080).';
+    if (!computedPanelScore) e.panelType = 'Isi jenis panel valid (TN, VA, IPS, atau OLED).';
+    if (!computedBrightnessScore) e.screenBrightness = 'Kecerahan (nit) wajib diisi (> 0).';
 
     return e;
   }
@@ -202,9 +187,9 @@ export function AdminLaptopForm({ laptopId, onBack }) {
         batteryWh:          form.batteryWh ? Number(form.batteryWh) : null,
         weight:             Number(form.weight),
         screenBrightness:   form.screenBrightness ? Number(form.screenBrightness) : null,
-        resolutionScore:    Number(form.resolutionScore),
-        panelScore:         Number(form.panelScore),
-        brightnessScore:    Number(form.brightnessScore),
+        resolutionScore:    computedResolutionScore,
+        panelScore:         computedPanelScore,
+        brightnessScore:    computedBrightnessScore,
         displayScore:       computedDisplayScore,
       };
 
@@ -243,7 +228,6 @@ export function AdminLaptopForm({ laptopId, onBack }) {
     }
   }
 
-  // Preview validasi data
   const previewLaptop = {
     price: Number(form.price) || 0, processorScore: computedProcessorScore,
     ram: Number(form.ram) || 0, ssd: Number(form.ssd) || 0,
@@ -324,7 +308,7 @@ export function AdminLaptopForm({ laptopId, onBack }) {
                 hint="Rentang penelitian: Rp3.000.000–Rp6.000.000" placeholder="Contoh: 5299000" />
               <Field label="Tanggal Verifikasi Harga" id="priceVerifiedAt" type="date" value={form.priceVerifiedAt} onChange={v=>set('priceVerifiedAt',v)} />
             </div>
-            <Field label="Tautan Sumber Harga" id="priceSourceUrl" value={form.priceSourceUrl} onChange={v=>set('priceSourceUrl',v)} placeholder="https://www.tokopedia.com/..." />
+            <Field label="Tautan Sumber Harga" id="priceSourceUrl" value={form.priceSourceUrl} onChange={v=>set('priceSourceUrl',v)} placeholder="https://tokopedia.com..." />
           </div>
 
           {/* C2 Prosesor */}
@@ -346,7 +330,7 @@ export function AdminLaptopForm({ laptopId, onBack }) {
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '12px' }}>
-              <Field label="Sumber Benchmark (URL)" id="benchmarkSource" value={form.benchmarkSource} onChange={v=>set('benchmarkSource',v)} placeholder="https://www.cpubenchmark.net/..." />
+              <Field label="Sumber Benchmark (URL)" id="benchmarkSource" value={form.benchmarkSource} onChange={v=>set('benchmarkSource',v)} placeholder="https://cpubenchmark.net..." />
               <Field label="Tanggal Benchmark Diambil" id="benchmarkVerifiedAt" type="date" value={form.benchmarkVerifiedAt} onChange={v=>set('benchmarkVerifiedAt',v)} />
             </div>
           </div>
@@ -396,33 +380,30 @@ export function AdminLaptopForm({ laptopId, onBack }) {
               <h2 className="panel-title"><span className="badge badge-benefit" style={{marginRight:'8px'}}>C7</span>Kualitas Layar (Benefit)</h2>
             </div>
             <p style={{ fontSize: '0.82rem', color: 'var(--color-slate-400)', marginBottom: '16px' }}>
-              C7 = (Skor Resolusi + Skor Panel + Skor Kecerahan) / 3
+              C7 = (Skor Resolusi + Skor Panel + Skor Kecerahan) / 3 — dihitung otomatis dari spesifikasi layar
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '16px', marginBottom: '12px' }}>
-              <SelectField label="Skor Resolusi *" id="resolutionScore" value={String(form.resolutionScore)} onChange={value => set('resolutionScore', value)} options={SCORE_OPTIONS} error={errors.resolutionScore} required />
-              <SelectField label="Skor Panel *" id="panelScore" value={String(form.panelScore)} onChange={value => set('panelScore', value)} options={SCORE_OPTIONS} error={errors.panelScore} required />
-              <SelectField label="Skor Kecerahan *" id="brightnessScore" value={String(form.brightnessScore)} onChange={value => set('brightnessScore', value)} options={SCORE_OPTIONS} error={errors.brightnessScore} required />
-            </div>
-            {computedDisplayScore != null && (
-              <div className="alert-box alert-info">
-                <Icon name="calculator" size={16} />
-                <span>C7 terhitung otomatis: <strong>{computedDisplayScore.toFixed(4)}</strong></span>
-              </div>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '12px' }}>
-              <Field label="Resolusi Layar" id="screenResolution" value={form.screenResolution} onChange={v=>set('screenResolution',v)} placeholder="Contoh: 1920×1080" />
-              <Field label="Jenis Panel" id="panelType" value={form.panelType} onChange={v=>set('panelType',v)} placeholder="Contoh: IPS, OLED, TN" />
-              <Field label="Kecerahan (nit)" id="screenBrightness" type="number" value={form.screenBrightness} onChange={v=>set('screenBrightness',v)} placeholder="Contoh: 250" />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+              <Field label="Resolusi Layar" id="screenResolution" value={form.screenResolution} onChange={v=>set('screenResolution',v)} error={errors.screenResolution} required placeholder="Contoh: 1920×1080" />
+              <Field label="Jenis Panel" id="panelType" value={form.panelType} onChange={v=>set('panelType',v)} error={errors.panelType} required placeholder="Contoh: IPS, OLED, TN, VA" />
+              <Field label="Kecerahan (nit)" id="screenBrightness" type="number" value={form.screenBrightness} onChange={v=>set('screenBrightness',v)} error={errors.screenBrightness} required placeholder="Contoh: 250" />
               <Field label="Cakupan Warna" id="colorCoverage" value={form.colorCoverage} onChange={v=>set('colorCoverage',v)} placeholder="Contoh: 45% NTSC, 100% sRGB" />
             </div>
+            {computedDisplayScore != null && (
+              <div className="alert-box alert-info" style={{ marginTop: '12px' }}>
+                <Icon name="calculator" size={16} />
+                <span>
+                  Skor C7 otomatis: <strong>{computedDisplayScore.toFixed(4)}</strong>{' '}
+                  (Resolusi: {computedResolutionScore}/5, Panel: {computedPanelScore}/5, Kecerahan: {computedBrightnessScore}/5)
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Sumber & Validasi */}
           <div className="panel">
             <div className="panel-header"><h2 className="panel-title">Sumber Data & Status</h2></div>
-            <Field label="Tautan Sumber Spesifikasi" id="sourceUrl" value={form.sourceUrl} onChange={v=>set('sourceUrl',v)} placeholder="https://www.asus.com/..." />
+            <Field label="Tautan Sumber Spesifikasi" id="sourceUrl" value={form.sourceUrl} onChange={v=>set('sourceUrl',v)} placeholder="https://asus.com..." />
 
-            {/* Preview status */}
             <div style={{ marginTop: '16px', padding: '14px', background: 'var(--color-muted-panel)', borderRadius: 'var(--radius-md)' }}>
               <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--color-slate-300)', marginBottom: '8px' }}>
                 Pratinjau Status Kelayakan:
@@ -450,7 +431,6 @@ export function AdminLaptopForm({ laptopId, onBack }) {
 
         </div>
 
-        {/* Submit */}
         <div style={{ display: 'flex', gap: '12px', marginTop: '28px', justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-secondary" onClick={onBack}>Batal</button>
           <button type="submit" className="btn btn-primary" disabled={saving}>

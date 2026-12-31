@@ -168,6 +168,55 @@ export function getDefaultWeights() {
   });
   return weights;
 }
+/**
+ * Konversi otomatis teks resolusi layar (misal "1920x1080" atau "1920×1080") ke skor 1–5
+ */
+export function calculateResolutionScore(resolutionText) {
+  if (!resolutionText) return null;
+  const match = String(resolutionText).match(/(\d{3,4})\s*[x×*]\s*(\d{3,4})/i);
+  if (!match) return null;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  if (width >= 3840 && height >= 2160) return 5;
+  if (width >= 2560 && height >= 1440) return 4;
+  if (width >= 1920 && height >= 1080) return 3;
+  if (width >= 1280 && height >= 720) return 2;
+  return 1;
+}
+
+/**
+ * Konversi otomatis jenis panel & cakupan warna ke skor 1–5
+ */
+export function calculatePanelScore(panelText, colorCoverageText = '') {
+  if (!panelText) return null;
+  const panel = String(panelText).trim().toUpperCase();
+  const color = String(colorCoverageText || '').trim().toUpperCase();
+  if (!panel) return null;
+  if (panel.includes('OLED') || panel.includes('AMOLED')) return 5;
+  if (panel.includes('IPS')) {
+    const srgbMatch = color.match(/(\d+(?:\.\d+)?)\s*%?\s*SRGB/i);
+    if (srgbMatch && Number(srgbMatch[1]) >= 90) return 4;
+    return 3;
+  }
+  if (panel.includes('VA')) return 2;
+  if (panel.includes('TN')) return 1;
+  return null;
+}
+
+/**
+ * Konversi otomatis kecerahan layar (nit) ke skor 1–5
+ */
+export function calculateBrightnessScore(brightnessValue) {
+  if (brightnessValue === '' || brightnessValue == null) return null;
+  const nit = Number(brightnessValue);
+  if (!Number.isFinite(nit) || nit <= 0) return null;
+  if (nit >= 400) return 5;
+  if (nit >= 300) return 4;
+  if (nit >= 250) return 3;
+  if (nit >= 200) return 2;
+  return 1;
+}
 
 /**
  * Hitung skor C7 dari tiga subkriteria
